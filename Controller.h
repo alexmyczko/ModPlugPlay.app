@@ -1,13 +1,14 @@
 /* All Rights reserved */
 
 #include <AppKit/AppKit.h>
+#include "global.h"
 
 @interface Controller : NSObject
 {
     int isplaying, ispause;
     unsigned char audio_buffer[BUF_SIZE];
     int audio_fd;
-    ModPlugFile *modfile;
+    Decoder *dec;
     id fileLabel,loopSong,songPosition,progressBar,playPause;
     id window;
     int mlen,modlen;
@@ -19,6 +20,7 @@
     ao_sample_format aoformat;
     int default_driver;
 }
+- (void) stop: (id)sender;
 - (void) pause: (id)sender;
 - (void) forward: (id)sender;
 - (void) backward: (id)sender;
@@ -27,4 +29,7 @@
 - (void) prevSong: (id)sender;
 - (void) loopUnloop: (id)sender;
 - (void) settings: (id)sender;
+- (BOOL) openSong: (NSString *)songname;
+- (BOOL) startSongStep: (int)step;
+- (void) openFiles: (NSArray *)paths;
 @end

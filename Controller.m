@@ -7,6 +7,11 @@
 
 void checksongnumber(void)
 {
+    if ([songs count] == 0) {
+	cursong = 0;
+	return;
+    }
+
     if (cursong < 0)
 	cursong = [songs count]-1;
 
@@ -51,132 +56,113 @@ int get_byteorder(void)
 
 @implementation Controller
 
-- (void) nextSong: (id)sender
+- (BOOL) openSong: (NSString *)songname
 {
-  NSString *songname;
-  NSFileHandle *filehandle;
-  NSData *content;
-  int len;
+  NSData *content = [NSData dataWithContentsOfFile:songname];
+  NSString *title;
 
-    gettimeofday(&tvstart,NULL);
-    
-  if (!(isplaying && !ispause)) {
-    printf("");
-  } else {
-    [timer invalidate];
+  if (!content)
+    return NO;
+
+  decoder_close(dec);
+  dec = decoder_open([songname fileSystemRepresentation], [content bytes], [content length]);
+  if (!dec)
+    return NO;
+
+  /* reopen the output device if this file has a different format */
+  if (device == NULL || aoformat.rate != dec->rate || aoformat.channels != dec->channels) {
+    if (device != NULL)
+      ao_close(device);
+    aoformat.rate = dec->rate;
+    aoformat.channels = dec->channels;
+    device = ao_open_live(default_driver, &aoformat, NULL);
+    if (device == NULL) {
+      NSLog(@"Could not open audio device for %d Hz, %d channels", dec->rate, dec->channels);
+      decoder_close(dec);
+      dec = NULL;
+      return NO;
+    }
   }
 
-  isplaying = 0;
+  modlen = dec->length_ms / 1000;
+  if (modlen < 1)
+    modlen = 1;
 
-  cursong++;
-  checksongnumber();
-  songname = [songs objectAtIndex:cursong];
-
-  filehandle = [NSFileHandle fileHandleForReadingAtPath:songname];
-  if (!filehandle) {
-    [self nextSong:nil];
-    return;
-  }
-
-  content = [filehandle readDataToEndOfFile];
-
-  [filehandle closeFile];
- 
-    if (modfile!=NULL) ModPlug_Unload(modfile);
-  modfile = ModPlug_Load([content bytes], [content length]);
-  if (!modfile) {
-    [self nextSong:nil];
-
-    return;
-  }
-  modlen=ModPlug_GetLength(modfile)/1000.0;
+  title = [NSString stringWithUTF8String:dec->title];
+  if (title == nil)  /* not UTF-8, e.g. module names */
+    title = [NSString stringWithCString:dec->title encoding:NSISOLatin1StringEncoding];
+  if ([title length] == 0)
+    title = [songname lastPathComponent];
 
   [window setTitle:[songname lastPathComponent]];
-  [fileLabel setStringValue:[NSString stringWithCString:ModPlug_GetName(modfile)]]; 
+  [fileLabel setStringValue:title];
+  return YES;
+}
 
-  mlen = ModPlug_Read(modfile, audio_buffer, BUF_SIZE);
-  ao_play(device, audio_buffer, mlen);
-  /*if ((len = write(audio_fd, audio_buffer, mlen)) == -1) {
-    perror("audio write");
-    exit(1);
-  }*/
+
+- (BOOL) startSongStep: (int)step
+{
+  /* Open the song `step` away from the current one (0 = current), skipping
+     unplayable files, and start playing it. Gives up after one full pass. */
+  int n = [songs count], tries;
+
+  if (isplaying)
+    [timer invalidate];
+  isplaying = ispause = 0;
+  gettimeofday(&tvstart,NULL);
+
+  for (tries = 0; tries < n; tries++) {
+    cursong += (tries == 0 || step != 0) ? step : 1;
+    checksongnumber();
+    if ([self openSong:[songs objectAtIndex:cursong]])
+      break;
+  }
+  if (tries == n) {
+    [self stop:nil];
+    [fileLabel setStringValue:(n ? @"No playable files" : @"Drop music files here")];
+    return NO;
+  }
+
+  mlen = dec->read(dec, audio_buffer, BUF_SIZE);
+  ao_play(device, (char *)audio_buffer, mlen);
 
   isplaying = 1;
   ispause = 0;
+  [playPause setImage: [NSImage imageNamed: @"Resources/ModPlugPlay.gorm/gnustep-pause.png"]];
 
   timer = [NSTimer scheduledTimerWithTimeInterval:0.0 target:self \
       selector:@selector(continuePlay) userInfo:nil repeats:YES ];
+  return YES;
+}
 
-  return;
+- (void) nextSong: (id)sender
+{
+  [self startSongStep:1];
 }
 
 - (void) prevSong: (id)sender
 {
-  NSString *songname;
-  NSFileHandle *filehandle;
-  NSData *content;
-  int len;
-
-    gettimeofday(&tvstart,NULL);
-    
-  if (!(isplaying && !ispause)) {
-    printf("");
-  } else {
-    [timer invalidate];
-  }
-
-  isplaying = 0;
-
-  cursong--;
-  checksongnumber();
-  songname = [songs objectAtIndex:cursong];
-
-  filehandle = [NSFileHandle fileHandleForReadingAtPath:songname];
-  if (!filehandle) {
-    [self prevSong:nil];
-    return;
-  }
-
-  content = [filehandle readDataToEndOfFile];
-
-  [filehandle closeFile];
-
-   if (modfile!=NULL) ModPlug_Unload(modfile); 
-  modfile = ModPlug_Load([content bytes], [content length]);
-  if (!modfile) {
-    [self prevSong:nil];
-    return;
-  }
-  modlen=ModPlug_GetLength(modfile)/1000.0;
-
-  [window setTitle:[songname lastPathComponent]];
-  /* [fileLabel setStringValue:[songname lastPathComponent]]; */
-  [fileLabel setStringValue:[NSString stringWithCString:ModPlug_GetName(modfile)]]; 
-
-  mlen = ModPlug_Read(modfile, audio_buffer, BUF_SIZE);
-  ao_play(device, audio_buffer, mlen);
-/*  if ((len = write(audio_fd, audio_buffer, mlen)) == -1) {
-    perror("audio write");
-    exit(1);
-  }*/
-  
-  isplaying = 1;
-  ispause = 0;
-
-  timer = [NSTimer scheduledTimerWithTimeInterval:0.0 target:self \
-      selector:@selector(continuePlay) userInfo:nil repeats:YES ];
-
-  return;
+  [self startSongStep:-1];
 }
 
 - (void) awakeFromNib
 {
     ao_info *default_info;
-    modfile=NULL;
+    dec=NULL;
 
     gettimeofday(&tvstart,NULL);
-    [window setTitle:[[songs objectAtIndex:0] lastPathComponent]];
+    if ([songs count] > 0) {
+        [window setTitle:[[songs objectAtIndex:0] lastPathComponent]];
+    } else {
+        [window setTitle:@"ModPlugPlay"];
+        [fileLabel setStringValue:@"Drop music files here"];
+    }
     [progressBar setDoubleValue:0.0];
+
+    /* accept files dropped on the window and on the application icon */
+    [NSApp setDelegate:self];
+    [window setDelegate:self];
+    [window registerForDraggedTypes:[NSArray arrayWithObject:NSFilenamesPboardType]];
     [songPosition setStringValue:@""];
     /* [fileLabel setStringValue:[NSString stringWithCString:ModPlug_GetName(modfile)]];*/
 
@@ -244,7 +230,7 @@ int get_byteorder(void)
 {
     if (isplaying) {
 	if ((tv.tv_sec-tvstart.tv_sec+10) < modlen ) {
-	    ModPlug_Seek(modfile,((tv.tv_sec-tvstart.tv_sec)*1000+10000) );
+	    dec->seek(dec,((tv.tv_sec-tvstart.tv_sec)*1000+10000) );
     	    tvstart.tv_sec-=10;
 	} else {
 	    [self nextSong:nil];
@@ -255,7 +241,7 @@ int get_byteorder(void)
 - (void) backward: (id)sender
 {
     if (isplaying) {
-	ModPlug_Seek(modfile,((tv.tv_sec-tvstart.tv_sec)*1000-10000) );
+	dec->seek(dec,((tv.tv_sec-tvstart.tv_sec)*1000-10000) );
 	if ((tv.tv_sec-tvstart.tv_sec-10) > 0 ) {
 	    tvstart.tv_sec+=10;
 	} else {
@@ -273,8 +259,8 @@ int get_byteorder(void)
 
   if (ispause == 0)
   {
-    mlen = ModPlug_Read(modfile, audio_buffer, BUF_SIZE);
-  ao_play(device, audio_buffer, mlen);
+    mlen = dec->read(dec, audio_buffer, BUF_SIZE);
+    ao_play(device, (char *)audio_buffer, mlen);
 /*    if ((len = write(audio_fd, audio_buffer, mlen)) == -1) {
       perror("audio write");
       exit(1);
@@ -304,84 +290,18 @@ int get_byteorder(void)
 
 - (void) play: (id)sender
 {
-    static int paus;
-  NSFileHandle *filehandle;
-  NSData *content;
-  NSString *songname = [songs objectAtIndex:cursong];
-  int len;
-  
-  paus++;
-
-    if (ispause == 0) {
-	[playPause setImage: [NSImage imageNamed: @"Resources/ModPlugPlay.gorm/gnustep-pause.png"]];
-    } else {
-	[playPause setImage: [NSImage imageNamed: @"Resources/ModPlugPlay.gorm/gnustep-play.png"]];
-    }
-    
-  /* we're already playing */
-  if (isplaying == 1 && ispause == 0)
-    return;
-
-    gettimeofday(&tvstart,NULL);
-
-  if (ispause == 1) {
+  /* resume from pause */
+  if (isplaying && ispause) {
     ispause = 0;
+    [playPause setImage: [NSImage imageNamed: @"Resources/ModPlugPlay.gorm/gnustep-pause.png"]];
     return;
   }
 
-
- filehandle = [NSFileHandle fileHandleForReadingAtPath: songname];
-
- if (!filehandle) {
-   /* try the next song */
-   cursong++;
-  checksongnumber();
-   [self play:nil];
-
-   return;
- }
-
-  content = [filehandle readDataToEndOfFile];
-
-  [filehandle closeFile];
- 
-   if (modfile!=NULL) ModPlug_Unload(modfile);
-    modfile = ModPlug_Load([content bytes], [content length]);
-  if (!modfile) {
-    /*NSRunCriticalAlertPanel(@"This is not a valid audio file", \
-        [NSString stringWithFormat:@"%@", songname], @"OK", nil, nil); 
-    close(audio_fd);*/
-
-    /* try the next song */
-    cursong++;
-  checksongnumber();
-    [self play:nil];
-
+  /* we're already playing */
+  if (isplaying)
     return;
-  }
-  modlen=ModPlug_GetLength(modfile)/1000.0;
 
-  settings.mResamplingMode = MODPLUG_RESAMPLE_FIR;  /* RESAMP */
-    /* int mChannels; */      /* Number of channels - 1 for mono or 2 for stereo    /* int mBits; */          /* Bits per sample - 8, 16, or 32 */
-  settings.mChannels = 2;
-  settings.mBits = 16;
-    /* int mFrequency; */     /* Sampling rate - 11025, 22050, or 44100 */
-  settings.mFrequency = 44100;
-
-  ModPlug_SetSettings(&settings);
-
-  /* [fileLabel setStringValue:[songname lastPathComponent]]; */
-  [window setTitle:[songname lastPathComponent]];
-  [fileLabel setStringValue:[NSString stringWithCString:ModPlug_GetName(modfile)]]; 
-
-  mlen = ModPlug_Read(modfile, audio_buffer, BUF_SIZE);
-  ao_play(device, audio_buffer, mlen);
-
-  timer = [NSTimer scheduledTimerWithTimeInterval:0.0 target:self \
-      selector:@selector(continuePlay) userInfo:nil repeats:YES ];
-
-  ispause = 0;
-  isplaying = 1;
+  [self startSongStep:0];
 }
 
 - (void) settings: (id)sender
@@ -392,6 +312,82 @@ int get_byteorder(void)
     [NSBundle loadNibNamed:@"Settings" owner:self];
     [window makeKeyAndOrderFront: self];
     */
+}
+
+/* ---- opening files: command line, application icon, window drops ---- */
+
+static void addPath(NSString *path, NSMutableArray *out)
+{
+  NSFileManager *fm = [NSFileManager defaultManager];
+  BOOL isdir = NO;
+
+  if (![fm fileExistsAtPath:path isDirectory:&isdir])
+    return;
+  if (isdir) {
+    NSArray *entries = [[fm directoryContentsAtPath:path]
+                         sortedArrayUsingSelector:@selector(caseInsensitiveCompare:)];
+    NSEnumerator *e = [entries objectEnumerator];
+    NSString *name;
+    while ((name = [e nextObject]) != nil)
+      if (![name hasPrefix:@"."])
+        addPath([path stringByAppendingPathComponent:name], out);
+  } else {
+    [out addObject:path];
+  }
+}
+
+/* Append files (folders are expanded) to the playlist and play the first. */
+- (void) openFiles: (NSArray *)paths
+{
+  NSMutableArray *added = [NSMutableArray array];
+  NSEnumerator *e = [paths objectEnumerator];
+  NSString *path;
+
+  while ((path = [e nextObject]) != nil)
+    addPath([path stringByStandardizingPath], added);
+  if ([added count] == 0)
+    return;
+
+  cursong = [songs count];
+  [songs addObjectsFromArray:added];
+  [self startSongStep:0];
+}
+
+- (BOOL) application: (NSApplication *)app openFile: (NSString *)filename
+{
+  [self openFiles:[NSArray arrayWithObject:filename]];
+  return YES;
+}
+
+- (void) application: (NSApplication *)app openFiles: (NSArray *)filenames
+{
+  [self openFiles:filenames];
+}
+
+- (NSDragOperation) draggingEntered: (id <NSDraggingInfo>)sender
+{
+  if ([[[sender draggingPasteboard] types] containsObject:NSFilenamesPboardType])
+    return NSDragOperationCopy;
+  return NSDragOperationNone;
+}
+
+- (NSDragOperation) draggingUpdated: (id <NSDraggingInfo>)sender
+{
+  return [self draggingEntered:sender];
+}
+
+- (BOOL) prepareForDragOperation: (id <NSDraggingInfo>)sender
+{
+  return YES;
+}
+
+- (BOOL) performDragOperation: (id <NSDraggingInfo>)sender
+{
+  id files = [[sender draggingPasteboard] propertyListForType:NSFilenamesPboardType];
+  if (![files isKindOfClass:[NSArray class]])
+    return NO;
+  [self openFiles:files];
+  return YES;
 }
 
 @end

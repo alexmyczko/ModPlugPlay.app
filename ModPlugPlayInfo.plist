@@ -1,20 +1,40 @@
 {
 	ApplicationName = "ModPlugPlay";
-	ApplicationDescription = "ModPlugPlay - Module Player (based on modplugplay)";
+	ApplicationDescription = "ModPlugPlay - Module, MIDI, AdLib and audio player (based on modplugplay)";
 	ApplicationRelease = "1.8 - 23/09/2004";
 	ApplicationURL = "https://github.com/alexmyczko/ModPlugPlay.app/";
-	Authors = ("Alex Myczko <alex@aiei.ch>\nThomas Steinacher <tom@thomasst.ch>");
-	Copyright = "Copyright (c) 2004-2017 Alex Myczko, Thomas Steinacher";
+	Authors = ("Alex Myczko <tar@debian.org>\nThomas Steinacher <tom@thomasst.ch>");
+	Copyright = "Copyright (c) 2004-2026 Alex Myczko, Thomas Steinacher";
 	CopyrightDescription = "This program is released under the GNU GPL";
 	NSIcon = "ModPlugPlay.tiff";
 	NSTypes = (
 	    {
 		NSName = "mod";
 		NSIcon = "ModPlugPlay.tiff";
-		NSHumanReadableName = ("Music Module");
-		NSUnixExtensions = ("mod","s3m","xm","it","mdl","mtm","okt","psm","med","far","dsm","dmf","amf","669");
+		NSHumanReadableName = "Music Module";
+		NSUnixExtensions = ("mod","s3m","xm","it","mptm","mdl","mtm","okt","psm","med","far","dsm","dmf","amf","669","ult","stm","umx");
 		NSRole = Viewer;
-		NSDocumentClass = Document;
+	    },
+	    {
+		NSName = "audio";
+		NSIcon = "ModPlugPlay.tiff";
+		NSHumanReadableName = "Audio File";
+		NSUnixExtensions = ("mp3","mp2","ogg","oga","wav","qoa");
+		NSRole = Viewer;
+	    },
+	    {
+		NSName = "midi";
+		NSIcon = "ModPlugPlay.tiff";
+		NSHumanReadableName = "MIDI File";
+		NSUnixExtensions = ("mid","midi","rmi","kar","xmi","hmp","hmi","mus");
+		NSRole = Viewer;
+	    },
+	    {
+		NSName = "opl";
+		NSIcon = "ModPlugPlay.tiff";
+		NSHumanReadableName = "AdLib/OPL Music";
+		NSUnixExtensions = ("hsc","sng","imf","wlf","adlib","a2m","a2t","amd","bam","cmf","d00","dfm","hsp","ksm","mad","mkj","cff","dmo","dtm","mtk","rad","rac","raw","sat","sa2","xad","lds","plx","m","rol","xsm","dro","msc","rix","adl","jbm","got","sop","vgm","vgz","laa","sci","mdi","agd","ha2","hsq","sqx","sdb","ims","mtr");
+		NSRole = Viewer;
 	    }
 	);
 }
