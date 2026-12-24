@@ -1,7 +1,7 @@
 include $(GNUSTEP_MAKEFILES)/common.make
 
 APP_NAME = ModPlugPlay
-ADDITIONAL_LDFLAGS += -lmodplug -lao
+ModPlugPlay_GUI_LIBS += -lmodplug -lao
 ADDITIONAL_OBJCFLAGS += -I/usr/include/libmodplug -I/usr/include/ao
 ModPlugPlay_HEADERS = 
 ModPlugPlay_OBJC_FILES = main.m Controller.m
