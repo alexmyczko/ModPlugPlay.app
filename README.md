@@ -11,6 +11,7 @@ Requirements:
 Usage:
     Launch ModPlugPlay.app and drop music files or folders on its window or
     application icon, or pass them on the command line: ModPlugPlay [FILES]
+    Use "Open..." in the Song menu to choose files or folders from a dialog.
     Dropped files are added to the playlist and the first one starts playing.
 
 Supported file formats:
@@ -27,8 +28,5 @@ Some music files:
     [modarchive](https://modarchive.org/)
     [musiccontests](http://ftp.hornet.org/pub/demos/music/contests/)
     [keygenmusic](http://www.keygenmusic.net/)
-
-Bugs:
-    Pause and Loop/Unloop buttons don't work, send a patch
 
 Alex Myczko <alex@aiei.ch>

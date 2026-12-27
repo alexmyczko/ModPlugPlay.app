@@ -5,7 +5,7 @@
 
 @interface Controller : NSObject
 {
-    int isplaying, ispause;
+    int isplaying, ispause, islooping;
     unsigned char audio_buffer[BUF_SIZE];
     int audio_fd;
     Decoder *dec;
@@ -29,7 +29,11 @@
 - (void) prevSong: (id)sender;
 - (void) loopUnloop: (id)sender;
 - (void) settings: (id)sender;
+- (void) open: (id)sender;
 - (BOOL) openSong: (NSString *)songname;
 - (BOOL) startSongStep: (int)step;
 - (void) openFiles: (NSArray *)paths;
+- (void) setupTransportButtons;
+- (void) updatePlayPause;
+- (void) updateLoopButton;
 @end

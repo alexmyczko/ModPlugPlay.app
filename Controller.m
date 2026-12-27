@@ -53,6 +53,42 @@ int get_byteorder(void)
     }
 }
 
+/* Load a button icon from the app's Resources/ModPlugPlay.gorm directory.
+   [NSImage imageNamed:] does not resolve paths nested inside Resources, so
+   look up the file explicitly instead of letting buttons lose their images. */
+static NSImage *buttonImage(NSString *name)
+{
+    NSBundle *bundle = [NSBundle mainBundle];
+    NSString *path = [bundle pathForResource:name
+                                     ofType:@"png"
+                                inDirectory:@"ModPlugPlay.gorm"];
+    NSImage *image = nil;
+
+    if (path != nil)
+      image = [[[NSImage alloc] initWithContentsOfFile:path] autorelease];
+    if (image == nil)
+      image = [NSImage imageNamed:name];
+
+    /* These PNGs carry bogus pHYs resolutions (720 or 7185 dpi), which makes
+       GNUstep scale them down to 3.2pt or 0.48pt. Use the pixel size so every
+       button icon renders at its intended size. */
+    if (image != nil) {
+        NSSize size = NSMakeSize(0.0, 0.0);
+        NSEnumerator *e = [[image representations] objectEnumerator];
+        NSImageRep *rep;
+
+        while ((rep = [e nextObject]) != nil) {
+            if ([rep pixelsWide] > size.width)
+              size.width = [rep pixelsWide];
+            if ([rep pixelsHigh] > size.height)
+              size.height = [rep pixelsHigh];
+        }
+        if (size.width > 0.0 && size.height > 0.0)
+          [image setSize:size];
+    }
+    return image;
+}
+
 
 @implementation Controller
 
@@ -128,7 +164,7 @@ int get_byteorder(void)
 
   isplaying = 1;
   ispause = 0;
-  [playPause setImage: [NSImage imageNamed: @"Resources/ModPlugPlay.gorm/gnustep-pause.png"]];
+  [self updatePlayPause];
 
   timer = [NSTimer scheduledTimerWithTimeInterval:0.0 target:self \
       selector:@selector(continuePlay) userInfo:nil repeats:YES ];
@@ -145,6 +181,85 @@ int get_byteorder(void)
   [self startSongStep:-1];
 }
 
+/* Give every transport button an icon-only image and clear the placeholder
+   titles left in the GORM, so buttons never show "Button"/"prev" text. */
+- (void) setupTransportButtons
+{
+    NSEnumerator *e = [[[window contentView] subviews] objectEnumerator];
+    NSView *view;
+
+    while ((view = [e nextObject]) != nil) {
+        NSButton *button;
+        NSString *action, *name = nil;
+
+        if (![view isKindOfClass:[NSButton class]])
+          continue;
+        button = (NSButton *)view;
+        action = NSStringFromSelector([button action]);
+
+        if ([action isEqualToString:@"prevSong:"])
+          name = @"gnustep-prev";
+        else if ([action isEqualToString:@"backward:"])
+          name = @"gnustep-fastrewind";
+        else if ([action isEqualToString:@"play:"])
+          name = @"gnustep-play";
+        else if ([action isEqualToString:@"forward:"])
+          name = @"gnustep-fastforward";
+        else if ([action isEqualToString:@"nextSong:"])
+          name = @"gnustep-next";
+        else if ([action isEqualToString:@"stop:"])
+          name = @"gnustep-stop";
+        else if ([action isEqualToString:@"loopUnloop:"])
+          continue; /* handled by updateLoopButton */
+
+        if (name != nil) {
+            [button setTitle:@""];
+            [button setAlternateTitle:@""];
+            [button setImagePosition:NSImageOnly];
+            [button setImage:buttonImage(name)];
+        }
+    }
+}
+
+- (void) updatePlayPause
+{
+    BOOL playing = (isplaying && !ispause);
+    NSEnumerator *e = [[[NSApp mainMenu] itemArray] objectEnumerator];
+    NSMenuItem *item;
+
+    [playPause setImage:buttonImage(playing ? @"gnustep-pause" : @"gnustep-play")];
+    while ((item = [e nextObject]) != nil) {
+        NSEnumerator *se = [[[item submenu] itemArray] objectEnumerator];
+        NSMenuItem *sub;
+        while ((sub = [se nextObject]) != nil) {
+            if ([sub action] == @selector(play:))
+              [sub setTitle:(playing ? @"Pause" : @"Play")];
+        }
+    }
+}
+
+- (void) updateLoopButton
+{
+    [loopSong setTitle:@""];
+    [loopSong setAlternateTitle:@""];
+    [loopSong setImagePosition:NSImageOnly];
+    [loopSong setImage:buttonImage(islooping ? @"gnustep-loop" : @"gnustep-loop-not")];
+    [loopSong setToolTip:(islooping ? @"Repeat current song: on"
+                                    : @"Repeat current song: off")];
+
+    /* Keep the Loop menu item in sync with the button. */
+    NSEnumerator *e = [[[NSApp mainMenu] itemArray] objectEnumerator];
+    NSMenuItem *item;
+    while ((item = [e nextObject]) != nil) {
+        NSEnumerator *se = [[[item submenu] itemArray] objectEnumerator];
+        NSMenuItem *sub;
+        while ((sub = [se nextObject]) != nil) {
+            if ([sub action] == @selector(loopUnloop:))
+              [sub setState:(islooping ? NSOnState : NSOffState)];
+        }
+    }
+}
+
 - (void) awakeFromNib
 {
     ao_info *default_info;
@@ -158,6 +273,11 @@ int get_byteorder(void)
         [fileLabel setStringValue:@"Drop music files here"];
     }
     [progressBar setDoubleValue:0.0];
+
+    islooping = 0;
+    [self setupTransportButtons];
+    [self updatePlayPause];
+    [self updateLoopButton];
 
     /* accept files dropped on the window and on the application icon */
     [NSApp setDelegate:self];
@@ -199,6 +319,29 @@ int get_byteorder(void)
     }
 }
 
+- (void) applicationDidFinishLaunching: (NSNotification *)notification
+{
+    /* Add "Open..." to the Song menu once the main menu is installed. */
+    NSEnumerator *e = [[[NSApp mainMenu] itemArray] objectEnumerator];
+    NSMenuItem *item;
+
+    [self updatePlayPause];
+    [self updateLoopButton];
+    while ((item = [e nextObject]) != nil) {
+        if ([[item title] isEqualToString:@"Song"] && [item submenu] != nil) {
+            NSMenu *menu = [item submenu];
+            NSMenuItem *open = [[NSMenuItem alloc] initWithTitle:@"Open..."
+                                                          action:@selector(open:)
+                                                   keyEquivalent:@"o"];
+            [open setTarget:self];
+            [menu insertItem:open atIndex:0];
+            [menu insertItem:[NSMenuItem separatorItem] atIndex:1];
+            [open release];
+            break;
+        }
+    }
+}
+
 - (void) stop: (id)sender
 {
     if (isplaying && !ispause) printf(""); /* close(audio_fd);*/
@@ -211,7 +354,7 @@ int get_byteorder(void)
     gettimeofday(&tvstart,NULL);
     [progressBar setDoubleValue:0.0];
     [songPosition setStringValue:@""];
-    [playPause setImage: [NSImage imageNamed: @"Resources/ModPlugPlay.gorm/gnustep-play.png"]];
+    [self updatePlayPause];
 }
 
 - (void) pause: (id)sender
@@ -223,7 +366,7 @@ int get_byteorder(void)
     ispause = 1;
     /*close(audio_fd);*/
 
-    [playPause setImage: [NSImage imageNamed: @"Resources/ModPlugPlay.gorm/gnustep-pause.png"]];
+    [self updatePlayPause];
 }
 
 - (void) forward: (id)sender
@@ -232,6 +375,8 @@ int get_byteorder(void)
 	if ((tv.tv_sec-tvstart.tv_sec+10) < modlen ) {
 	    dec->seek(dec,((tv.tv_sec-tvstart.tv_sec)*1000+10000) );
     	    tvstart.tv_sec-=10;
+	} else if (islooping) {
+	    [self startSongStep:0];
 	} else {
 	    [self nextSong:nil];
 	}
@@ -265,8 +410,12 @@ int get_byteorder(void)
       perror("audio write");
       exit(1);
     }*/
-    if (mlen == 0)
-      [self nextSong:nil];
+    if (mlen == 0) {
+      if (islooping)
+        [self startSongStep:0];
+      else
+        [self nextSong:nil];
+    }
   }
   
   [songPosition setStringValue:sopos];
@@ -278,28 +427,18 @@ int get_byteorder(void)
 
 - (void) loopUnloop: (id)sender
 {
-    static int lstate;
-    
-    lstate++;
-    if (lstate & 1) {
-	[loopSong setImage: [NSImage imageNamed: @"Resources/ModPlugPlay.gorm/gnustep-loop-not.png"]];
-    } else {
-	[loopSong setImage: [NSImage imageNamed: @"Resources/ModPlugPlay.gorm/gnustep-loop.png"]];
-    }
+    islooping = !islooping;
+    [self updateLoopButton];
 }
 
 - (void) play: (id)sender
 {
-  /* resume from pause */
-  if (isplaying && ispause) {
-    ispause = 0;
-    [playPause setImage: [NSImage imageNamed: @"Resources/ModPlugPlay.gorm/gnustep-pause.png"]];
+  /* toggle pause / resume while a song is loaded */
+  if (isplaying) {
+    ispause = !ispause;
+    [self updatePlayPause];
     return;
   }
-
-  /* we're already playing */
-  if (isplaying)
-    return;
 
   [self startSongStep:0];
 }
@@ -314,7 +453,19 @@ int get_byteorder(void)
     */
 }
 
-/* ---- opening files: command line, application icon, window drops ---- */
+/* ---- opening files: menu, command line, application icon, window drops ---- */
+
+- (void) open: (id)sender
+{
+  NSOpenPanel *panel = [NSOpenPanel openPanel];
+
+  [panel setTitle:@"Open Music Files"];
+  [panel setCanChooseFiles:YES];
+  [panel setCanChooseDirectories:YES];
+  [panel setAllowsMultipleSelection:YES];
+  if ([panel runModal] == NSOKButton)
+    [self openFiles:[panel filenames]];
+}
 
 static void addPath(NSString *path, NSMutableArray *out)
 {
