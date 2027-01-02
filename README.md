@@ -6,7 +6,7 @@ a module player for [GNUstep](https://github.com/gnustep/)
 ![Screenshot](https://raw.github.com/alexmyczko/ModPlugPlay.app/master/ModPlugPlay.png?raw=true "Screenshot")
 
 Requirements:
-    [libopenmpt](https://github.com/OpenMPT/openmpt) or [libmodplug](https://github.com/Konstanty/libmodplug) [libmpg123](https://www.mpg123.de/), [libvorbis](https://github.com/xiph/vorbis), [AdPlug](https://github.com/adplug/adplug), [WildMidi](https://github.com/Mindwerks/wildmidi) and [libao](https://github.com/xiph/libao) (try alsa or oss in /etc/libao.conf or ~/.libao)
+    [libopenmpt](https://github.com/OpenMPT/openmpt) or [libmodplug](https://github.com/Konstanty/libmodplug) [libmpg123](https://www.mpg123.de/), [libvorbis](https://github.com/xiph/vorbis), [AdPlug](https://github.com/adplug/adplug), [WildMidi](https://github.com/Mindwerks/wildmidi) and [libao](https://github.com/xiph/libao) (try alsa or oss in /etc/libao.conf or ~/.libao), [libbinio](https://github.com/adplug/libbinio), [pkgconf](https://github.com/pkgconf/pkgconf)
 
 Usage:
     Launch ModPlugPlay.app and drop music files or folders on its window or
